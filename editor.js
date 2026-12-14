@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id),page=$('page'),frame=$('canvas'),panel=$
 const repo='yhuang12345678/yhuang.github.io'
 const pages={index:'个人主页',projects:'项目总览','converter-and-gui-design':'Converter & GUI','app-development':'App Development',iot:'IoT',publication:'论文',activities:'学术活动',awards:'奖项'}
 for(const [file,title] of Object.entries(pages))page.add(new Option(title,file+'.html'))
+if(location.hash==='#iot')page.value='iot.html'
 let name='',base='',doc,chosen,preview=false,historyStack=[],ready=false,dirty=false
 const say=s=>$('hint').textContent=s
 function html(){
@@ -34,7 +35,7 @@ function show(source,y=0){
    if(el){pick(el);if(el.tagName==='IMG')upload(el);else if(el.matches('.WIdY2d,figure')&&el.querySelector('iframe,video'))chooseMovie(el)}
   })
   doc.addEventListener('drop',e=>e.preventDefault())
-  doc.addEventListener('paste',e=>{e.preventDefault();doc.execCommand('insertText',false,e.clipboardData.getData('text/plain'))})
+  doc.addEventListener('paste',e=>{e.preventDefault();if(pastePhoto(e))return;doc.execCommand('insertText',false,e.clipboardData.getData('text/plain'))})
   doc.addEventListener('beforeinput',()=>{if(!preview)checkpoint()})
   doc.addEventListener('input',()=>{if(!preview)changed()})
   mode();frame.contentWindow.scrollTo(0,y)
@@ -116,13 +117,13 @@ $('remove').onclick=()=>{
  if(!confirm('删除 '+(el.textContent.trim().slice(0,65)||'所选媒体')+'？'))return
  checkpoint();el.remove();pick(null);changed()
 }
-function upload(old){
+function upload(old,pair=false,pasted=null){
  const f=$('file');f.value=''
  f.onchange=async()=>{
-  if(!f.files[0])return
+  if(!pasted&&!f.files[0])return
   const current=doc
   try{
-   const bitmap=await createImageBitmap(f.files[0]), c=document.createElement('canvas')
+   const bitmap=await createImageBitmap(pasted||f.files[0]), c=document.createElement('canvas')
    const scale=Math.min(1,1400/Math.max(bitmap.width,bitmap.height))
    c.width=bitmap.width*scale;c.height=bitmap.height*scale
    c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);bitmap.close()
@@ -130,12 +131,35 @@ function upload(old){
    const img=old||doc.createElement('img')
    if(old)checkpoint()
    img.src=c.toDataURL('image/webp',.86);img.style.height='auto'
-   if(!old){img.alt=prompt('图片说明')||'';img.style.maxWidth='100%';const fig=figure();fig.append(img);insert(fig)}
+   if(pair){
+    const heading=prompt('图文标题',name==='iot.html'?'4G/RS485 I/O module wiring':'')
+    if(heading===null)return
+    const note=prompt('照片旁边的注释（添加后可以直接点击修改）',name==='iot.html'?'The diagram shows the 12 V power connection and the six-pin cable linking the equipment to a 4G/RS485 module with eight digital inputs and eight digital outputs. A USB-to-RS485 adapter connects the module to a computer.':'')
+    if(!note?.trim())return
+    const fig=figure(),cap=doc.createElement('figcaption'),label=doc.createElement('strong')
+    fig.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:28px;width:90%;max-width:1100px;margin:36px auto 60px;padding-top:32px;border-top:1px solid #dce6ed'
+    img.style.cssText='flex:1.7 1 380px;min-width:0;width:100%;height:auto';img.alt=heading||note
+    cap.style.cssText='flex:1 1 270px;min-width:0;font:17px/1.65 Arial,sans-serif;color:#273c49;overflow-wrap:anywhere';label.style.cssText='display:block;font:bold 22px/1.35 Arial,sans-serif;color:#0c4466;margin-bottom:12px'
+    label.textContent=heading
+    if(heading)cap.append(label)
+    cap.append(note);fig.append(img,cap)
+    checkpoint()
+    const main=doc.querySelector('main'),last=main.lastElementChild
+    if(last?.matches('p')&&last.textContent.trim()==='New paragraph')last.remove()
+    main.append(fig);mode();pick(cap);fig.scrollIntoView({block:'center'})
+   }else if(!old){img.alt=prompt('图片说明')||'';img.style.maxWidth='100%';const fig=figure();fig.append(img);insert(fig)}
    changed()
   }catch{say('图片读取失败，请换用 JPG 或 PNG')}
- };f.click()
+ };if(pasted)f.onchange();else f.click()
 }
 function figure(){const f=doc.createElement('figure');f.style.cssText='max-width:920px;margin:24px auto;text-align:center';return f}
+function pastePhoto(e){
+ const file=e.clipboardData.files[0]
+ if(!ready||preview||panel.open||!file?.type.startsWith('image/'))return false
+ e.preventDefault();upload(null,true,file);return true
+}
+document.addEventListener('paste',pastePhoto)
+$('pair').onclick=()=>upload(null,true)
 $('photo').onclick=()=>upload(null)
 const uploads=new Map()
 function pending(){
