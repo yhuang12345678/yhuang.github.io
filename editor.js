@@ -7,6 +7,10 @@ let name='',base='',doc,chosen,preview=false,historyStack=[],ready=false,dirty=f
 const say=s=>$('hint').textContent=s
 function html(){
  const root=doc.documentElement.cloneNode(true)
+ root.querySelectorAll('video').forEach(v=>{
+  const file=uploads.get(v.getAttribute('src'))
+  if(file)v.setAttribute('src',file.path)
+ })
  root.querySelectorAll('[data-tool]').forEach(e=>e.remove())
  root.querySelectorAll('[contenteditable],[data-pick]').forEach(e=>{e.removeAttribute('contenteditable');e.removeAttribute('data-pick')})
  return '<!doctype html>\n'+root.outerHTML
@@ -27,7 +31,7 @@ function show(source,y=0){
    if(a)e.preventDefault()
    if(preview)return
    const el=e.target.closest('img,[contenteditable],article,figure,.WIdY2d')
-   if(el){pick(el);if(el.tagName==='IMG')upload(el)}
+   if(el){pick(el);if(el.tagName==='IMG')upload(el);else if(el.matches('.WIdY2d,figure')&&el.querySelector('iframe,video'))chooseMovie(el)}
   })
   doc.addEventListener('drop',e=>e.preventDefault())
   doc.addEventListener('paste',e=>{e.preventDefault();doc.execCommand('insertText',false,e.clipboardData.getData('text/plain'))})
@@ -35,6 +39,7 @@ function show(source,y=0){
   doc.addEventListener('input',()=>{if(!preview)changed()})
   mode();frame.contentWindow.scrollTo(0,y)
  }
+ for(const [url,file] of uploads)source=source.replaceAll('src="'+file.path+'"','src="'+url+'"')
  frame.srcdoc=source
 }
 function pick(el){
@@ -49,13 +54,13 @@ function mode(){
  $('tools').hidden=preview
  if(!preview){
   const st=doc.createElement('style');st.setAttribute('data-tool','')
-  st.textContent='[contenteditable]:hover,main img:hover{outline:1px dashed #03819a} [data-pick], [contenteditable]:focus{outline:2px solid #03819a;outline-offset:3px} main img{cursor:pointer}main iframe{pointer-events:none} .WIdY2d:after,figure:has(iframe):after{content:"选中视频后，可用 YouTube 按钮替换";position:absolute;inset:0;display:grid;place-items:center;background:#eaf4fb;color:#185168;cursor:pointer}figure:has(iframe){position:relative}'
+  st.textContent='[contenteditable]:hover,main img:hover{outline:1px dashed #03819a} [data-pick], [contenteditable]:focus{outline:2px solid #03819a;outline-offset:3px} main img{cursor:pointer}main iframe,main video{pointer-events:none} .WIdY2d:after,figure:is(:has(iframe),:has(video)):after{content:"点击上传视频替换";position:absolute;inset:0;display:grid;place-items:center;background:#eaf4fbd9;color:#185168;z-index:5;cursor:pointer;cursor:pointer}figure:is(:has(iframe),:has(video)){position:relative}'
   doc.head.append(st)
   doc.querySelectorAll('main :is(h1,h2,h3,h4,p,li,article>span,article>strong,header strong,nav a,.list a,figcaption)').forEach(e=>{
    if(!e.querySelector('p,li'))e.contentEditable='true'
   })
  }
- say(preview?'预览中 · 链接已暂停，视频请在正式页播放':dirty?'尚未发布 · 仅当前标签页保留修改':'点击文字编辑，点图片替换。选中段落后可在下方插入内容。')
+ say(preview?'预览中 · 链接已暂停，本地视频可直接播放':dirty?'尚未发布 · 仅当前标签页保留修改':'点击文字编辑，点图片替换。选中段落后可在下方插入内容。')
 }
 async function load(){
  const next=page.value
@@ -64,7 +69,7 @@ async function load(){
  try{
   const r=await fetch(next+'?edit='+Date.now(),{cache:'no-store'})
   if(!r.ok)throw Error()
-  base=await r.text();name=next;dirty=preview=false;historyStack=[]
+  base=await r.text();for(const url of uploads.keys())URL.revokeObjectURL(url);uploads.clear();name=next;dirty=preview=false;historyStack=[]
   $('live').href=name+'?v='+Date.now()
   show(base)
  }catch{say('加载失败，请刷新后重试');page.value=name}
@@ -132,23 +137,74 @@ function upload(old){
 }
 function figure(){const f=doc.createElement('figure');f.style.cssText='max-width:920px;margin:24px auto;text-align:center';return f}
 $('photo').onclick=()=>upload(null)
-$('video').onclick=()=>{
- const url=prompt('粘贴 YouTube 网址')
- if(!url)return
- const id=url.match(/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/)([\w-]{11})/)?.[1]
- if(!id)return say('无法识别 YouTube 视频链接')
- const clip=chosen?.closest('.WIdY2d,figure')?.querySelector('iframe')
- if(clip&&confirm('替换选中的视频？取消则添加新视频。')){
-  checkpoint();clip.src='https://www.youtube-nocookie.com/embed/'+id;changed();return
+const uploads=new Map()
+function pending(){
+ return [...uploads].filter(([src,item])=>!item.published&&[...doc.querySelectorAll('video')].some(v=>v.getAttribute('src')===src)).map(([,entry])=>entry)
+}
+function chooseMovie(box){
+ const input=$('movie'),current=doc
+ input.value=''
+ input.onchange=()=>{
+  const file=input.files[0]
+  if(!file||doc!==current)return
+  const ext=file.name.split('.').pop().toLowerCase()
+  if(!['mp4','webm'].includes(ext)||!file.size||file.size>25*1024*1024)return alert('请选择不超过 25 MiB 的 MP4 或 WebM 视频。')
+  const url=URL.createObjectURL(file)
+  const player=doc.createElement('video')
+  player.controls=true;player.playsInline=true;player.preload='metadata'
+  player.style.cssText='display:block;width:100%;max-height:75vh;background:black;object-fit:contain'
+  player.onloadedmetadata=()=>{
+   player.onloadedmetadata=player.onerror=null
+   if(!player.videoWidth||doc!==current||preview||!ready||panel.open||box&&!box.isConnected){
+    URL.revokeObjectURL(url);return alert('无法插入视频，请在编辑模式下重新选择。')
+   }
+   uploads.set(url,{file,path:'assets/videos/'+crypto.randomUUID()+'.'+ext})
+   if(box){
+    checkpoint()
+    const old=box.querySelector('video,iframe')
+    if(box.classList.contains('WIdY2d'))player.style.cssText+=';position:absolute;inset:0;height:100%'
+    old.replaceWith(player);pick(box);changed()
+   }else{
+    const f=figure();f.append(player);insert(f)
+   }
+   say('已选择 '+file.name+' · 点预览播放，保存并发布后才会公开')
+  }
+  player.onerror=()=>{URL.revokeObjectURL(url);alert('浏览器无法读取视频，请使用 H.264 MP4 或 WebM。')}
+  player.src=url
  }
- const fig=figure()
- fig.innerHTML='<iframe title="YouTube" style="width:100%;aspect-ratio:16/9;border:0" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+id+'"></iframe><figcaption>Video</figcaption>'
- insert(fig)
+ input.click()
+}
+$('video').onclick=()=>chooseMovie(null)
+async function publishMedia(entries,source,headers,msg){
+ const api=async(route,body)=>{
+  const r=await fetch('https://api.github.com/repos/'+repo+route,{
+   method:!body?'GET':route==='/git/refs/heads/main'?'PATCH':'POST',
+   headers:{...headers,'Content-Type':'application/json'},cache:'no-store',redirect:'error',
+   body:body?JSON.stringify(body):undefined})
+  if(!r.ok)throw Error(r.status)
+  return r.json()
+ }
+ const head=await api('/commits/main')
+ const current=await api('/contents/'+name+'?ref='+head.sha)
+ if(current.sha!==await hash(base))throw Error('线上页面已改变，请核对后再发布')
+ const tree=[{path:name,mode:'100644',type:'blob',content:source}]
+ for(const [i,{file,path}] of entries.entries()){
+  msg.textContent='正在上传视频 '+(i+1)+' / '+entries.length
+  const blob=await api('/git/blobs',{encoding:'base64',content:base64(new Uint8Array(await file.arrayBuffer()))})
+  tree.push({path,mode:'100644',type:'blob',sha:blob.sha})
+ }
+ const update=await api('/git/trees',{base_tree:head.commit.tree.sha,tree})
+ const commit=await api('/git/commits',{message:'Publish video on '+name,tree:update.sha,parents:[head.sha]})
+ await api('/git/refs/heads/main',{sha:commit.sha,force:false})
 }
 $('save').onclick=()=>{
  $('target').textContent=page.selectedOptions[0].textContent+' · '+name+' → main'
  $('web').href='https://github.com/'+repo+'/edit/main/'+name
  $('msg').textContent=''
+ const count=pending().length
+ $('manual').hidden=!!count
+ $('pending').textContent=count?'待上传 '+count+' 个视频。确认后文件将保存在公开仓库及提交历史中，任何人都能访问。请仅上传有权公开的内容。':''
+ panel.querySelector('details').open=!!count
  panel.showModal()
 }
 $('close').onclick=()=>panel.close()
@@ -180,6 +236,9 @@ $('send').onclick=async()=>{
  panel.oncancel=e=>e.preventDefault()
  msg.textContent='正在检查仓库版本…'
  try{
+  const entries=pending()
+  if(entries.length)await publishMedia(entries,source,headers,msg)
+  else{
   const get=await fetch(path+'?ref=main',{headers,redirect:'error',cache:'no-store'})
   if(!get.ok)throw Error(get.status)
   const sha=(await get.json()).sha
@@ -187,11 +246,17 @@ $('send').onclick=async()=>{
   msg.textContent='正在提交到 GitHub…'
   const put=await fetch(path,{method:'PUT',redirect:'error',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({message:'Update '+name+' in visual editor',branch:'main',sha,content:base64(bytes)})})
   if(!put.ok)throw Error(put.status)
+  }
+  for(const [url,item] of uploads){
+   if(source.includes(item.path)){
+    item.published=true
+   }
+  }
   dirty=false;base=source
   $('live').href=name+'?v='+Date.now()
   say('已提交，等待 GitHub Pages 部署')
   msg.textContent='提交成功。GitHub Pages 部署后即可查看，请等待几分钟再刷新。'
- }catch(e){msg.textContent='提交未确认（'+e.message+'）。请检查 GitHub 文件和令牌权限，或使用复制方式。'}
+ }catch(e){msg.textContent='提交未确认（'+e.message+'）。请检查 GitHub 文件和令牌权限，检查是否需要重新提交。'}
  finally{$('send').disabled=$('close').disabled=false;panel.oncancel=null}
 }
 load()
