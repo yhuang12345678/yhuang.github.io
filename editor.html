@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网站编辑室 · Ying Huang</title>
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f5;color:#16354a;font:15px/1.6 system-ui;display:flex;flex-direction:column;height:100dvh}
+header,nav,footer{display:flex;align-items:center;gap:9px;padding:12px 3%;background:white}
+header{border-bottom:1px solid #dde5eb}header strong{font: bold 21px Georgia;margin-right:10px}
+button,select,input{font:inherit;padding:7px 12px;border:1px solid #cfdae2;border-radius:7px;background:white;color:inherit;cursor:pointer}
+button:hover{background:#e8f3fa}button:disabled{opacity:.45}button.primary{background:#0a5266;color:white}nav{overflow:auto;white-space:nowrap;padding-block:9px}nav button{border:none;padding:5px 10px}
+a{color:#075a74}header button:first-of-type,footer a{margin-left:auto}
+iframe{width:96%;margin:16px auto 0;flex:1;min-height:0;border:0;background:white;box-shadow:0 2px 14px #18354714}
+footer{font-size:13px;background:none}dialog{color:inherit;border:none;border-radius:14px;width:min(94%,520px);padding:26px}dialog::backdrop{background:#13314277}dialog input{width:100%;margin:12px 0}dialog h2{margin:0}summary{cursor:pointer}#msg{color:#964320}#hint{flex:1}nav[hidden]{display:none}
+@media(max-width:760px){header strong{display:none}header{flex-wrap:wrap}button,select{padding:6px;font-size:14px}select{max-width:39%}iframe{width:100%;margin:0}}
+</style>
+<header><strong>Ying Huang</strong><select aria-label="编辑页面" id="page"></select><button id="preview">预览</button><button class="primary" id="save">保存并发布</button></header>
+<nav id="tools">
+<button data-c="bold"><b>B 加粗</b></button><button data-c="italic"><i>I 斜体</i></button><button id="link">链接</button>│
+<button id="add">＋ 段落</button><button id="job">＋ 经历</button><button id="photo">＋ 图片</button><button id="video">＋ YouTube</button>│
+<button id="remove">删除所选</button><button id="undo">撤销</button><button id="reset">恢复线上版</button></nav>
+<input hidden type="file" accept="image/png,image/jpeg,image/webp" id="file">
+<iframe title="网页画布" sandbox="allow-same-origin" id="canvas"></iframe>
+<footer><span id="hint" role="status">正在加载…</span><a id="live" target="_blank" rel="noopener">查看线上版 ↗</a></footer>
+<dialog id="panel"><h2>发布到 GitHub</h2><p id="target"></p>
+<p>用已登录的 GitHub 账号提交。先复制整页，再打开 GitHub，点击代码区，按 Ctrl / ⌘ + A 全选，粘贴后点 Commit changes。若线上有新修改，请先核对。</p>
+<button id="copy">复制整页</button> <a target="_blank" rel="noopener" id="web">打开 GitHub 编辑页 ↗</a>
+<hr><details><summary>用 GitHub 令牌直接发布</summary>
+<p>在 <a target="_blank" rel="noopener noreferrer" href="https://github.com/settings/personal-access-tokens/new">GitHub 创建短期令牌</a>，仅选择 yhuang.github.io 仓库，授予 Contents 读写权限。令牌只发送到 GitHub API，不保存到草稿。请勿发给他人。</p>
+<input type="password" autocomplete="off" aria-label="GitHub 令牌" id="token" placeholder="Fine-grained personal access token">
+<button class="primary" id="send">确认公开发布</button></details>
+<p id="msg" role="status"></p><button id="close">返回</button></dialog>
+<script src="editor.js"></script></html>
