@@ -120,22 +120,44 @@ $('remove').onclick=()=>{
 function upload(old,pair=false,pasted=null){
  const f=$('file');f.value=''
  f.onchange=async()=>{
-  if(!pasted&&!f.files[0])return
-  const current=doc
+  const file=pasted||f.files[0],current=doc
+  if(!file)return
+  if(!file.size)return say('文件为空，请先下载原图再选择。')
+  say('正在载入图片…')
+  let data
   try{
-   const bitmap=await createImageBitmap(pasted||f.files[0]), c=document.createElement('canvas')
-   const scale=Math.min(1,1400/Math.max(bitmap.width,bitmap.height))
-   c.width=bitmap.width*scale;c.height=bitmap.height*scale
-   c.getContext('2d').drawImage(bitmap,0,0,c.width,c.height);bitmap.close()
-   if(current!==doc)return
+   data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onload=()=>resolve(reader.result)
+    reader.onerror=reader.onabort=()=>reject(reader.error)
+    reader.readAsDataURL(file)
+   })
+  }catch{return say('无法打开文件。若图片在 OneDrive，请先下载到本机，或直接粘贴截图。')}
+  const picture=new Image()
+  try{
+   await new Promise((resolve,reject)=>{
+    picture.onload=resolve;picture.onerror=reject;picture.src=data
+   })
+  }catch{return say('浏览器无法显示这张图片。可用 Win + Shift + S 截图后在这里按 Ctrl + V。')}
+  if(current!==doc||preview||panel.open)return say('请在编辑模式重新选择图片。')
+  try{
+   const c=document.createElement('canvas')
+   const scale=Math.min(1,1600/Math.max(picture.naturalWidth,picture.naturalHeight))
+   c.width=Math.max(1,Math.round(picture.naturalWidth*scale));c.height=Math.max(1,Math.round(picture.naturalHeight*scale))
+   c.getContext('2d').drawImage(picture,0,0,c.width,c.height)
+   const encoded=c.toDataURL('image/webp',.92)
+   if(encoded.startsWith('data:image/'))data=encoded
+  }catch{
+   if(!/^data:image\/(png|jpeg|webp);base64,/i.test(data))return say('图片转换失败，请复制图片后粘贴。')
+  }
+  if(data.length>4400000)return say('图片过大，请缩小尺寸再试。')
+  try{
    const img=old||doc.createElement('img')
    if(old)checkpoint()
-   img.src=c.toDataURL('image/webp',.86);img.style.height='auto'
+   img.src=data;img.style.height='auto'
    if(pair){
-    const heading=prompt('图文标题',name==='iot.html'?'4G/RS485 I/O module wiring':'')
-    if(heading===null)return
-    const note=prompt('照片旁边的注释（添加后可以直接点击修改）',name==='iot.html'?'The diagram shows the 12 V power connection and the six-pin cable linking the equipment to a 4G/RS485 module with eight digital inputs and eight digital outputs. A USB-to-RS485 adapter connects the module to a computer.':'')
-    if(!note?.trim())return
+    const heading=name==='iot.html'?'4G/RS485 I/O module wiring':'Photo'
+    const note=name==='iot.html'?'The diagram shows the 12 V power connection and the six-pin cable linking the equipment to a 4G/RS485 module with eight digital inputs and eight digital outputs. A USB-to-RS485 adapter connects the module to a computer.':'Click to edit this caption.'
     const fig=figure(),cap=doc.createElement('figcaption'),label=doc.createElement('strong')
     fig.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:28px;width:90%;max-width:1100px;margin:36px auto 60px;padding-top:32px;border-top:1px solid #dce6ed'
     img.style.cssText='flex:1.7 1 380px;min-width:0;width:100%;height:auto';img.alt=heading||note
@@ -147,9 +169,10 @@ function upload(old,pair=false,pasted=null){
     const main=doc.querySelector('main'),last=main.lastElementChild
     if(last?.matches('p')&&last.textContent.trim()==='New paragraph')last.remove()
     main.append(fig);mode();pick(cap);fig.scrollIntoView({block:'center'})
-   }else if(!old){img.alt=prompt('图片说明')||'';img.style.maxWidth='100%';const fig=figure();fig.append(img);insert(fig)}
+   }else if(!old){img.alt='';img.style.maxWidth='100%';const fig=figure();fig.append(img);insert(fig)}
    changed()
-  }catch{say('图片读取失败，请换用 JPG 或 PNG')}
+   if(pair)say('图文已添加到页尾。点击注释可修改，确认后请保存并发布。')
+  }catch(err){say('图片已读取，但插入页面时出错（'+err.name+'）。请检查页尾。')}
  };if(pasted)f.onchange();else f.click()
 }
 function figure(){const f=doc.createElement('figure');f.style.cssText='max-width:920px;margin:24px auto;text-align:center';return f}
