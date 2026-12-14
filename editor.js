@@ -117,11 +117,8 @@ $('remove').onclick=()=>{
  if(!confirm('删除 '+(el.textContent.trim().slice(0,65)||'所选媒体')+'？'))return
  checkpoint();el.remove();pick(null);changed()
 }
-function upload(old,pair=false,pasted=null){
- const f=$('file');f.value=''
- f.onchange=async()=>{
-  const file=pasted||f.files[0],current=doc
-  if(!file)return
+async function photoData(file){
+ const current=doc
   if(!file.size)return say('文件为空，请先下载原图再选择。')
   say('正在载入图片…')
   let data
@@ -151,11 +148,47 @@ function upload(old,pair=false,pasted=null){
    if(!/^data:image\/(png|jpeg|webp);base64,/i.test(data))return say('图片转换失败，请复制图片后粘贴。')
   }
   if(data.length>4400000)return say('图片过大，请缩小尺寸再试。')
+ return data
+}
+function stackPhotos(first,second){
+ const stack=doc.createElement('div')
+ stack.style.cssText='flex:1.7 1 380px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px'
+ first.replaceWith(stack)
+ for(const image of [first,second])image.style.cssText='display:block;width:100%;height:auto'
+ stack.append(first,second)
+}
+$('second').onclick=()=>{
+ const box=chosen?.closest('figure')||doc.querySelector('main > figure:last-child')
+ if(!box?.querySelector('figcaption')||box.querySelectorAll('img').length!==1)return say('请先添加一张底部图文，或点击已有单图旁的配文。')
+ upload(null,true,null,box)
+}
+function upload(old,pair=false,pasted=null,target=null){
+ const f=$('file');f.value='';f.multiple=pair&&!target
+ const current=doc
+ f.onchange=async()=>{
+  const files=pasted?[pasted]:Array.from(f.files)
+  if(!files.length)return
+  if(files.length>2)return say('每组最多选两张照片。')
+  const sources=[]
+  for(const file of files){
+   const result=await photoData(file)
+   if(!result)return
+   sources.push(result)
+  }
+  if(current!==doc||preview||panel.open)return say('请在原页面编辑模式下重新添加。')
+  if(sources.join('').length+html().length-(old?.getAttribute('src')?.length||0)>4450000)return say('页面图片总量过大，请缩小图片后再试。')
+  const data=sources[0]
+
   try{
    const img=old||doc.createElement('img')
    if(old)checkpoint()
    img.src=data;img.style.height='auto'
-   if(pair){
+   if(target){
+    if(!target.isConnected||target.querySelectorAll('img').length!==1)return
+    checkpoint()
+    stackPhotos(target.querySelector('img'),img)
+    pick(target.querySelector('figcaption'));target.scrollIntoView({block:'center'})
+   }else if(pair){
     const heading=name==='iot.html'?'4G/RS485 I/O module wiring':'Photo'
     const note=name==='iot.html'?'The diagram shows the 12 V power connection and the six-pin cable linking the equipment to a 4G/RS485 module with eight digital inputs and eight digital outputs. A USB-to-RS485 adapter connects the module to a computer.':'Click to edit this caption.'
     const fig=figure(),cap=doc.createElement('figcaption'),label=doc.createElement('strong')
@@ -165,6 +198,10 @@ function upload(old,pair=false,pasted=null){
     label.textContent=heading
     if(heading)cap.append(label)
     cap.append(note);fig.append(img,cap)
+    if(sources.length===2){
+     const second=doc.createElement('img');second.src=sources[1];second.alt=''
+     stackPhotos(img,second)
+    }
     checkpoint()
     const main=doc.querySelector('main'),last=main.lastElementChild
     if(last?.matches('p')&&last.textContent.trim()==='New paragraph')last.remove()
